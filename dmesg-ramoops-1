@@ -1,0 +1,54 @@
+Panic#2 Part1
+<14>[    7.008597][    T1] init: Service 'create_pl_dev' (pid 375) exited with status 0 oneshot service took 5.009000 seconds in background
+<14>[    7.008606][    T1] init: Sending SIGKILL to service 'create_pl_dev' (pid 375) process group...
+<14>[    7.008755][    T1] libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_0/pid_375
+<1>[   10.725000][   T85] Unable to handle kernel NULL pointer dereference at virtual address 0000000000000000
+<1>[   10.725009][   T85] Mem abort info:
+<1>[   10.725013][   T85]   ESR = 0x0000000096000005
+<1>[   10.725018][   T85]   EC = 0x25: DABT (current EL), IL = 32 bits
+<1>[   10.725023][   T85]   SET = 0, FnV = 0
+<1>[   10.725027][   T85]   EA = 0, S1PTW = 0
+<1>[   10.725031][   T85]   FSC = 0x05: level 1 translation fault
+<1>[   10.725036][   T85] Data abort info:
+<1>[   10.725039][   T85]   ISV = 0, ISS = 0x00000005, ISS2 = 0x00000000
+<1>[   10.725044][   T85]   CM = 0, WnR = 0, TnD = 0, TagAccess = 0
+<1>[   10.725048][   T85]   GCS = 0, Overlay = 0, DirtyBit = 0, Xs = 0
+<1>[   10.725053][   T85] user pgtable: 4k pages, 39-bit VAs, pgdp=000000009df75000
+<1>[   10.725058][   T85] [0000000000000000] pgd=0000000000000000, p4d=0000000000000000, pud=0000000000000000
+<0>[   10.725070][   T85] Internal error: Oops: 0000000096000005 [#1] PREEMPT SMP
+<4>[   10.725079][   T85] Modules linked in: extdev_io_class(O) usb_dp_selector(O) ps5170(O) mux_switch(O) usb_boost(O) mtu3(O) xhci_mtk_hcd_v2(O) phy_mtk_xsphy(O) phy_mtk_mt6379_eusb2_repeater(O) phy_mtk_nxp_eusb2_repeater(O) spi_mt65xx(O) mtk_i3c_i2c_wrap(O) mtk_i3c_master_mt69xx(O) mtk_pmic_keys(O) pidmap(O) hwid(O) mi_memory(O) phy_mtk_ufs(O) mtk_battery_oc_throttling(O) mtk_low_battery_throttling(O) pmic_lvsys_notify(O) pmic_lbat_service(O) mtk_mmc(O) mtk_mmc_dbg(O) cqhci(O) rpmb_mtk(O) ufs_mediatek_mod_ise(O) blocktag(O) ufs_mediatek_dbg(O) rpmb(O) mt6375_auxadc(O) mt6379_adc(O) industrialio_triggered_buffer kfifo_buf mt6379s(O) mca_charge_mievent(O) mca_log(O) mca_event(O) mca_sysfs(O) mtk_spmi_pmic_adc(O) mitee(O) teeperf(O) ffa_v11(O) clkbuf(O) mt6681_auxadc(O) mt6681_core(O) mt6685_audclk(O) mt6685_core(O) 8250_mtk(O) mtk_uart_apdma(O) mtk_dpc_v2(O) mtk_vdisp_v2(O) aee_rs(O) panel_p10u_36_02_0b_dsc_vdo(O) panel_p10u_42_02_0a_dsc_vdo(O) mediatek_drm(O) drm_display_helper drm_dma_helper mtk_afe_external(O)
+<4>[   10.725192][   T85]  mtk_mminfra_debug(O) mtk_panel_ext(O) miev(O) rt4831a_drv(O) leds_mtk(O) mtk_bp_thl(O) mtk_mml_mt6991(O) mtk_mml(O) mtk_slbc(O) mdp_drv_mt6991(O) cmdq_helper_inf(O) cmdq_platform_mt6991(O) mtk_cmdq_drv_ext(O) mmqos_mt6991(O) mmqos_common(O) mtk_icc_core(O) mtk_hw_semaphore(O) pd_chk_mt6991(O) mtk_vmm_notifier_mt6991(O) mtk_scpsys_mt6991_mmpc(O) mtk_dvfsrc_helper(O) mtk_mmdvfs_debug(O) mtk_mmdvfs_ftrace(O) mtk_mmdvfs(O) mtk_dramc(O) mtk_mmdvfs_v3(O) mtk_mmdebug_vcp(O) mmprofile(O) wl2868c(O) sgm38120(O) mt6681_regulator(O) i2c_mt65xx(O) mt6379_regulator(O) pinctrl_mtk_common_v2_debug(O) pinctrl_mt6363(O) pinctrl_mt6373(O) mt6373_regulator(O) mt6363_regulator(O) mt6316_regulator(O) spmi_mtk_pmif(O) mtk_spmi_pmic(O) mtk_pmic_wrap(O) ise_trusty_virtio(O) ise_trusty_ipc(O) ise_trusty_log(O) ise_trusty(O) mtk_ise_mailbox(O) clk_mt6991_vcodec(O) clk_mt6991_bus(O) clk_mt6991_mdpsys(O) clk_mt6991_peri(O) clk_mt6991_mmsys(O) clk_mt6991_img(O) clk_mt6991_cam(O) clk_mt6991_adsp(O) clk_mt6991(O) vcp_v2(O)
+<4>[   10.725299][   T85]  system_heap(O) mtk_tinysys_ipi(O) mtk_rpmsg_mbox(O) mtk_mbox(O) mtk_scpsys_mt6991_spm(O) clk_chk_mt6991(O) vcp_status_v2(O) mm_fake_engine(O) arm_smmu_v3(O) mtk_iommu_util(O) mtk_smi_dbg(O) emi(O) mtk_smi(O) smmu_secure(O) iommu_debug(O) clk_fmeter_mt6991(O) mt6991_dcm(O) mtk_dcm(O) mtk_emi(O) mtk_dvfsrc_devfreq(O) mtk_dvfsrc_regulator(O) mtk_dvfsrc(O) mtk_scpsys(O) clk_common(O) smap_mt6991(O) pinctrl_mt6991(O) pinctrl_mtk_v2(O) ise_lpm(O) tinysys_scmi(O) mtk_mbox_mailbox(O) device_apc_mt6991(O) device_apc_common(O) sec_rng(O) aee_hangdet(O) timer_mediatek(O) mtk_wdt(O) nvmem_mtk_devinfo(O) mtk_printk_ctrl(O) log_store(O) mtk_disp_notify(O) mtk_sync(O) last_bus(O) bus_parity(O) dbg_error_flag(O) irq_dbg(O) dbgtop_drm(O) mkp(O) monitor_hang(O) aee_aed(O) mrdump(O) bootprof(O) ufs_wlun_bootstrap(O)
+<4>[   10.725398][   T85] CPU: 7 UID: 0 PID: 85 Comm: kworker/u32:2 Tainted: G        W  O       6.12.122-android16-7-Hikari_MewType #1 ad7cb98a5a70a778599b5e21dd408165e19ee3f9
+<4>[   10.725410][   T85] Tainted: [W]=WARN, [O]=OOT_MODULE
+<4>[   10.725414][   T85] Hardware name: MT6991 (DT)
+<4>[   10.725418][   T85] Workqueue: ISE_LPM_WQ ise_lpm_work_handle [ise_lpm]
+<4>[   10.725436][   T85] pstate: 63400005 (nZCv daif +PAN -UAO +TCO +DIT -SSBS BTYPE=--)
+<4>[   10.725443][   T85] pc : ise_lpm_work_handle+0x44/0x470 [ise_lpm]
+<4>[   10.725453][   T85] lr : ise_lpm_work_handle+0x38/0x470 [ise_lpm]
+<4>[   10.725460][   T85] sp : ffffffc0809e3ce0
+<4>[   10.725464][   T85] x29: ffffffc0809e3d30 x28: ffffff801964e540 x27: ffffff800d6dda05
+<4>[   10.725473][   T85] x26: ffffff8003a68700 x25: ffffff8002c2a828 x24: 0000000000000000
+<4>[   10.725480][   T85] x23: ffffffe6450dc118 x22: ffffff8002c2a800 x21: ffffffe6450dc000
+<4>[   10.725488][   T85] x20: 0000000000000000 x19: 0000000000000002 x18: ffffffc0809e5020
+<4>[   10.725496][   T85] x17: 00000000a607748c x16: 00000000a607748c x15: 0000000000002d00
+<4>[   10.725504][   T85] x14: 0000000000000000 x13: 0000000000000010 x12: 0101010101010101
+<4>[   10.725512][   T85] x11: 0000000000000000 x10: ffffff800d6dda05 x9 : 0000000100000000
+<4>[   10.725520][   T85] x8 : ffffffe6450a8000 x7 : 0000808080808080 x6 : 0000000000000000
+<4>[   10.725527][   T85] x5 : 0000000000000002 x4 : 0000000000005157 x3 : 5f4d504c5f455349
+<4>[   10.725535][   T85] x2 : 0000000000000000 x1 : ffffffe6450df161 x0 : 0000000000000000
+<4>[   10.725542][   T85] Call trace:
+<4>[   10.725546][   T85]  ise_lpm_work_handle+0x44/0x470 [ise_lpm 95e24ee5b092dfb73ef515b5dea9c7cc35b83d96]
+<4>[   10.725555][   T85]  process_scheduled_works+0x1c8/0x94c
+<4>[   10.725570][   T85]  worker_thread+0x1b0/0x4c8
+<4>[   10.725577][   T85]  kthread+0x114/0x150
+<4>[   10.725585][   T85]  ret_from_fork+0x10/0x20
+<0>[   10.725602][   T85] Code: 97fee2e2 f90062a0 d0000021 91058421 (f9400008) 
+<4>[   10.725607][   T85] ---[ end trace 0000000000000000 ]---
+<3>[   10.755844][   T85] pstore: backend (ramoops) writing error (-28)
+<0>[   10.755850][   T85] Kernel panic - not syncing: Oops: Fatal exception
+<2>[   10.755856][   T85] SMP: stopping secondary CPUs
+<0>[   10.755876][   T85] Kernel Offset: 0x25c9400000 from 0xffffffc080000000
+<0>[   10.755881][   T85] PHYS_OFFSET: 0x80000000
+<0>[   10.755886][   T85] CPU features: 0x000004a0,0010003c,0632692c,437ff607
+<0>[   10.755892][   T85] Memory Limit: none
