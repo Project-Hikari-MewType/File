@@ -1,126 +1,138 @@
-# MT6991 (`dash`) — Kernel 6.12 Bringup Test Report
+# Xiaomi `dash` (MT6991) — Linux 6.12 Kernel Bringup Report
 
-## Environment & Test Target
-- **Device:** Xiaomi `dash` (`MT6991`, 12 GiB DRAM, SKhynix UFS 4.10 `HN8T171EJKX151`, panel `panel-p10u-42-02-0a-dsc-vdo` 1280×2772)
-- **Kernel Build:** `6.12.122-android16-7-Hikari_MewType` (`#1 SMP PREEMPT`, clang 18.0.0, commit/build `ad7cb98a5a70a778599b5e21dd408165e19ee3f9`)
-- **Boot Target:** Recovery ramdisk (`vendor_boot` `ramdisk[1]`, `type=2`, `name=recovery`)
-- **Logs Collected:** `console-ramoops-0`, `dmesg-ramoops-0`, `dmesg-ramoops-1`, `expdb.img`
+- **Kernel:** `6.12.122-android16-7-Hikari_MewType #1` (`312ed0feda5a8f7e87b4369d015c12fcb9b2776d`)
+- **Target:** Xiaomi `dash` (`MT6991` / Dimensity 9400, 12 GiB DRAM, UFS 4.10)
+- **Logs analyzed:** `console-ramoops-0` (4,205 lines), `dmesg-ramoops-0` (`Oops#1`), `dmesg-ramoops-1` (`Panic#2`)
 
 ---
 
-## Summary of Current Boot Status
+## 1. Confirmed Fixed in This Build
 
-After repacking `vendor_boot.img` with the fixed `mrdump.ko` in **both** ramdisks, the kernel now gets through all 161 first-stage recovery modules, starts second-stage `init` (`1.279s`), starts `servicemanager`/`healthd`, and launches `/system/bin/recovery` (`2.016s`).
-
-It then hits a **fatal kernel NULL pointer dereference at `10.725s`** caused by **`tinysys-scmi.ko` failing Linux 6.12 SCMI vendor protocol validation**.
+- **SCMI Vendor Protocol `0x80` (`tinysys-scmi.ko`):** Now loads cleanly:
+  ```text
+  [    0.442622][   T13] scmi_module: Loaded SCMI Vendor Protocol 0x80 - mtk mtk 0
+  ```
+  *(Minor follow-up: `arm-scmi` logs `Detected UNSUPPORTED higher version 0x10000 for protocol 0x80. Trying version 0x0.` — setting `.supported_version = 0x10000` in `scmi_tinysys_protocol` will silence this warning.)*
+- **`ise_lpm` NULL dereference:** Resolved (`ise_lpm_freerun_en 0`, `ise_lpm_deinit_bypass 0`).
+- **UFS controller (`16810000.ufshci`):** Unblocked and now probing — successfully reached `ufshcd-mtk 16810000.ufshci: device reset done` at `1.547s`.
+- **Charger / Type-C / PD (`mt6379-charger`, `tcpc_mt6379`, `rt-pd-manager`):** Added to recovery `modules.load` (263 entries) and probing cleanly.
+- **`patch-scs.c:147` warning in `vcp_v2.ko`:** Resolved.
 
 ---
 
-## 1. Fatal Crash — `tinysys-scmi` Missing `vendor_id` → `ise_lpm` NULL Dereference (P0)
+## 2. Active Blocking Issue (P0): kCFI Failure in `ufs-mediatek-dbg.ko`
 
-### Log Excerpt (`console-ramoops-0` / `dmesg-ramoops-0`)
+### Crash Signature (`1.549s`)
+
+Immediately after `16810000.ufshci: device reset done`, on the first UFS UIC command (`ufshcd_dme_get_attr` → `ufshcd_send_uic_cmd` → `trace_ufshcd_uic_command`), kCFI traps and panics the kernel:
+
 ```text
-[    0.447166][   T13] arm-scmi arm-scmi.0.auto: SCMI Protocol v1.0 'mtk:mtk' Firmware version 0x5353504d
-[    0.447322][   T13] scmi_module: missing vendor_id for protocol 0x80
-[    0.447333][   T13] scmi_module: SCMI Protocol 0x80 not found!
-... (repeats 100+ times during boot) ...
-
-[   10.725000][   T85] Unable to handle kernel NULL pointer dereference at virtual address 0000000000000000
-[   10.725070][   T85] Internal error: Oops: 0000000096000005 [#1] PREEMPT SMP
-[   10.725398][   T85] CPU: 7 UID: 0 PID: 85 Comm: kworker/u32:2 Tainted: G        W  O
-[   10.725418][   T85] Workqueue: ISE_LPM_WQ ise_lpm_work_handle [ise_lpm]
-[   10.725443][   T85] pc : ise_lpm_work_handle+0x44/0x470 [ise_lpm]
-[   10.725453][   T85] lr : ise_lpm_work_handle+0x38/0x470 [ise_lpm]
-[   10.725535][   T85] x0 : 0000000000000000
-[   10.725542][   T85] Call trace:
-[   10.725546][   T85]  ise_lpm_work_handle+0x44/0x470 [ise_lpm]
-[   10.725555][   T85]  process_scheduled_works+0x1c8/0x94c
-[   10.725570][   T85]  worker_thread+0x1b0/0x4c8
-[   10.725602][   T85] Code: 97fee2e2 f90062a0 d0000021 91058421 (f9400008)
-[   10.755850][   T85] Kernel panic - not syncing: Oops: Fatal exception
+[    1.547928][   T85] ufshcd-mtk 16810000.ufshci: device reset done
+[    1.549202][  T208] CFI failure at trace_ufshcd_uic_command+0xac/0xdc (target: probe_ufshcd_uic_command+0x0/0x198 [ufs_mediatek_dbg]; expected type: 0xfa55a7bd)
+[    1.549255][  T208] Internal error: Oops - CFI: 00000000f2008228 [#1] PREEMPT SMP
+...
+[    1.549695][  T208] x17: 00000000fa55a7bd x16: 00000000ea15e367
+...
+[    1.549737][  T208] Call trace:
+[    1.549741][  T208]  trace_ufshcd_uic_command+0xac/0xdc
+[    1.549750][  T208]  ufshcd_add_uic_command_trace+0x108/0x11c
+[    1.549758][  T208]  __ufshcd_send_uic_cmd+0x88/0x1e4
+[    1.549775][  T208]  ufshcd_send_uic_cmd+0x48/0x128
+[    1.549798][  T208]  ufshcd_dme_get_attr+0x9c/0x218
+[    1.549807][  T208]  ufs_mtk_link_startup_notify+0x1b8/0x2ac [ufs_mediatek_mod_ise]
+[    1.549844][  T208]  ufshcd_device_init+0x98/0x19b4
+[    1.549854][  T208]  ufshcd_probe_hba+0x44/0x7cc
+[    1.549860][  T208]  ufshcd_async_scan+0x40/0x3fc
+...
+[    1.584199][  T208] Kernel panic - not syncing: Oops - CFI: Fatal exception
 ```
 
 ### Root Cause
-1. In Linux **6.12**, `drivers/firmware/arm_scmi/driver.c` (`scmi_vendor_protocol_check`) strictly requires a non-empty `.vendor_id` in `struct scmi_protocol` for any vendor protocol (`id >= 0x80`).
-2. `tinysys-scmi.ko`'s `scmi_tinysys_protocol` registers `.id = 0x80` with `.vendor_id = NULL`, so registration is rejected and `scmi_tinysys_probe()` never executes.
-3. At `10.725s`, `ise_lpm_work_handle()` calls `get_scmi_tinysys_info()` (`+0x34`), receives `NULL` (`x0 = 0`), and immediately dereferences `_tinfo->sdev` (`ldr x8, [x0]` at `+0x44`) without checking for `NULL`.
 
-### Recommended Fix
-1. **In `tinysys-scmi`** (where `scmi_tinysys_protocol` is defined), set `.vendor_id` matching the `'mtk:mtk'` firmware string reported by `arm-scmi`:
-   ```c
-   const struct scmi_protocol scmi_tinysys_protocol = {
-       .id = SCMI_PROTOCOL_TINYSYS, /* 0x80 */
-       .owner = THIS_MODULE,
-       .vendor_id = "mtk",
-       .sub_vendor_id = "mtk",
-       ...
-   };
+`ufs-mediatek-dbg.ko` discovers tracepoints dynamically via `for_each_kernel_tracepoint()` and registers probes with `tracepoint_probe_register(tp, (void *)probe_fn, NULL)`. Because of the `(void *)` cast, the compiler does **not** type-check callback signatures against Linux 6.12's `<trace/events/ufs.h>`.
+
+In Linux 6.12, the `ufshcd_*` tracepoints replaced `const char *dev_name` with `struct ufs_hba *hba` (and `struct scsi_device *sdev, struct ufs_hba *hba` for `ufshcd_command`). Calling the stale 6.6-signature callbacks trips `CONFIG_CFI_CLANG`.
+
+### Exhaustive kCFI Audit Across All `vendor_boot.img` Modules
+
+Every tracepoint probe across all modules in `vendor_boot.img` was checked against all `1,909` `__probestub_*` kCFI type hashes in this `boot.img`'s kernel:
+
+- **Passing (`0` mismatches):** `ufs-mediatek-mod-ise.ko`, `blocktag.ko`, `mtk-mmc-dbg.ko`, `pidmap.ko`, `bootprof.ko`, `aee_aed.ko`, `mkp.ko`, `pkvm_mkp.ko`, `mtk_pbm.ko`.
+- **Failing (`8` mismatches, all in `ufs-mediatek-dbg.ko`):** The 3 `android_vh_ufs_*` hooks match, while **all 8 `ufshcd_*` hooks mismatch**:
+
+| Tracepoint | Callback in `ufs-mediatek-dbg.ko` | Module kCFI Hash | Kernel 6.12 Expected Hash | Status |
+|---|---|---|---|---|
+| `ufshcd_command` | `probe_ufshcd_command` | `0xdc9a4770` | `0x690b0165` | **MISMATCH** |
+| `ufshcd_uic_command` | `probe_ufshcd_uic_command` | `0xea15e367` | `0xfa55a7bd` | **MISMATCH (hit at 1.549s)** |
+| `ufshcd_clk_gating` | `probe_ufshcd_clk_gating` | `0x011fb475` | `0x1e8e022a` | **MISMATCH** |
+| `ufshcd_profile_clk_scaling` | `probe_ufshcd_profile_clk_scaling` | `0x1ed3df64` | `0xa6a384fb` | **MISMATCH** |
+| `ufshcd_wl_runtime_suspend` | `probe_ufshcd_runtime_suspend` | `0x35ad542b` | `0xaba7e416` | **MISMATCH** |
+| `ufshcd_wl_runtime_resume` | `probe_ufshcd_runtime_resume` | `0x35ad542b` | `0xaba7e416` | **MISMATCH** |
+| `ufshcd_wl_suspend` | `probe_ufshcd_system_suspend` | `0x35ad542b` | `0xaba7e416` | **MISMATCH** |
+| `ufshcd_wl_resume` | `probe_ufshcd_system_resume` | `0x35ad542b` | `0xaba7e416` | **MISMATCH** |
+| `android_vh_ufs_send_command` | `probe_android_vh_ufs_send_command` | `0x9794acbb` | `0x9794acbb` | OK |
+| `android_vh_ufs_compl_command` | `probe_android_vh_ufs_compl_command` | `0x9794acbb` | `0x9794acbb` | OK |
+| `android_vh_ufs_send_tm_command` | `probe_android_vh_ufs_send_tm_command` | `0xb92c98e1` | `0xb92c98e1` | OK |
+
+### Exact Required Linux 6.12 Prototypes (Extracted From `boot.img` `.BTF`)
+
+Update all 8 probe functions in `ufs-mediatek-dbg.c` to match the kernel's exact prototypes (replacing `dev_name` usage inside the bodies with `dev_name(hba->dev)` where needed):
+
+```c
+static void probe_ufshcd_command(void *data, struct scsi_device *sdev,
+				 struct ufs_hba *hba,
+				 enum ufs_trace_str_t str_t,
+				 unsigned int tag, u32 doorbell,
+				 u32 hwq_id, int transfer_len, u32 intr,
+				 u64 lba, u8 opcode, u8 group_id);
+
+static void probe_ufshcd_uic_command(void *data, struct ufs_hba *hba,
+				     enum ufs_trace_str_t str_t,
+				     u32 cmd, u32 arg1, u32 arg2, u32 arg3);
+
+static void probe_ufshcd_clk_gating(void *data, struct ufs_hba *hba, int state);
+
+static void probe_ufshcd_profile_clk_scaling(void *data, struct ufs_hba *hba,
+					     const char *profile_info,
+					     s64 time_us, int err);
+
+/* Same signature for runtime_suspend, runtime_resume, system_suspend, system_resume: */
+static void probe_ufshcd_runtime_suspend(void *data, struct ufs_hba *hba,
+					 int err, s64 usecs,
+					 int dev_state, int link_state);
+static void probe_ufshcd_runtime_resume(void *data, struct ufs_hba *hba,
+					int err, s64 usecs,
+					int dev_state, int link_state);
+static void probe_ufshcd_system_suspend(void *data, struct ufs_hba *hba,
+					int err, s64 usecs,
+					int dev_state, int link_state);
+static void probe_ufshcd_system_resume(void *data, struct ufs_hba *hba,
+				       int err, s64 usecs,
+				       int dev_state, int link_state);
+```
+
+---
+
+## 3. Secondary / Non-Fatal Observations
+
+1. **UFS regulator registration error (`0.664s`):**
+   ```text
+   [    0.664371][    T1] mt6373-regulator mt6373-regulator: failed to register VBUCK4_UFS, ret=-22
    ```
-2. **In `drivers/misc/mediatek/ise_lpm/ise_lpm.c` (`ise_lpm_work_handle`):** add a `NULL` check after `get_scmi_tinysys_info()`:
-   ```c
-   _tinfo = get_scmi_tinysys_info();
-   if (!_tinfo || !_tinfo->sdev)
-       return;
-   ```
+   Currently non-fatal (`ufshcd_populate_vreg` assumes regulators are already enabled by LK), but worth checking `VBUCK4_UFS` DT constraints (`-EINVAL`).
+2. **Display / DRM handover warnings (`0.819s–0.985s`):**
+   - `mminfra_check_scmi_status: not support mminfra scmi`
+   - `mtk_ddp_comp_init, VDISP_AO get clock fail!`
+   - `mtk_ddp_comp_set_larb OVL_EXDMA0 failed to parse mediatek,larb`
+   - `mtk_drm_crtc_init_para, 15914, failed to get default timing`
+   - Note: Because UFS panicked at `1.549s` before partitions/SurfaceFlinger started, the vertical-stripe screen glitch occurs right after `mtk_drm_kms_lateinit` (`0.984s`) with no userspace frame rendered yet. Re-evaluate display once UFS mounts and userspace boots.
+3. **Stale module split-BTF (`5` occurrences):**
+   `BPF: [1711xx] Invalid name_offset:2847xxx` — harmless, caused by incremental module build against an updated `vmlinux` BTF (`str_len=2838922`). A clean module rebuild will clear it.
+4. **Malformed `modules.softdep` lines (`6` lines, unchanged):**
+   Missing space after `pre:`/`post:` in `mt6991_dcm`, `mtk_vdisp_v2`, and `mtk_vmm_notifier_mt6991` (`init: softdep lines in modules.softdep must have at least 4 entries`).
 
 ---
 
-## 2. Packaging Issue — `mrdump.ko` Fix Must Be Synced to Both `vendor_boot` Ramdisks (P0)
+## 4. Testing Environment Note (`mrdump` / Preloader)
 
-- The earlier `0.417s` boot crash (`Modules: module mrdump: unsupported RELA relocation: 311` = `R_AARCH64_ADR_GOT_PAGE` on 6 undefined `__weak` `kallsyms_*` symbols in `mrdump_cblock_late_init`) was **successfully fixed** in the updated `mrdump.ko` (`147064` bytes, `0` GOT relocs).
-- **Packaging bug:** In the rebuilt `vendor_boot.img`, only **`ramdisk[0]`** (default boot, `type=1`) received the updated `mrdump.ko` (and rebuilt `pkvm_*.ko`). **`ramdisk[1]`** (`recovery`, `type=2`) still contained the old `146336`-byte `mrdump.ko` with 12 GOT relocations.
-- **Action:** Ensure the build/repack pipeline updates `lib/modules/` in **both** `vendor_ramdisk00` (default) and `vendor_ramdisk01` (`recovery`).
-
----
-
-## 3. Secondary Bringup Issues Observed in `console-ramoops-0`
-
-### A. UFS (`16810000.ufshci`) Never Probed (P1)
-- `initcall_blacklist=ufshcd_core_init` is on cmdline; `ufs_wlun_bootstrap.ko`, `phy-mtk-ufs.ko`, and `ufs-mediatek-mod-ise.ko` all loaded cleanly, yet `16810000.ufshci` emitted no probe output and no `/dev/block/sd*` devices appeared.
-- Resulting userspace failures:
-  ```text
-  [    1.178264][    T1] init: Failed to open device-mapper: No such file or directory
-  [    1.178276][    T1] init: DM_DEV_STATUS failed for system_ext_a: Bad file descriptor
-  [    7.008538][    T1] init: wait for '/dev/block/mapper/preloader_raw_a' timed out and took 5008ms
-  ```
-- **Action:** Check if `16810000.ufshci` is deferred waiting on `ise_lpm` / `tinysys-scmi` (which `ufs-mediatek-mod-ise` depends on) or another regulator/clock supplier once `tinysys-scmi` is fixed.
-
-### B. USB Type-C Role Detection (ADB) & Battery Missing in Recovery (P1)
-- `mtu3` probed expecting `usb psy: mtk-master-charger` and `typec: rt-pd-manager`, then immediately dropped the port (`ssusb_mode_sw_work_v2: host to none` → `mtu3 16701000.usb0: port off`), and `healthd` logged `No battery devices found`.
-- **Cause:** `tcpc_class.ko`, `tcpc_mt6379.ko`, `rt_pd_manager.ko`, `mt6379-chg.ko`, and `mt6379-battery.ko` are **present** in `ramdisk[1]`'s `lib/modules/`, but **missing from `ramdisk[1]`'s `modules.load`** (`161` lines, ending at `extdev_io_class`; compare with `ramdisk[0]`'s `243` lines).
-- **Action:** Add the Type-C / PD / charger / battery modules to recovery's `modules.load` so USB gadget/ADB and `healthd` work in recovery.
-
-### C. Display Artifacts (Vertical Green/Blue Stripes → Black Screen) (P1)
-- Observed behavior: Xiaomi boot logo → vertical colored stripes → black screen.
-- Relevant log lines during `mediatek-drm` / panel probe (`panel-p10u-42-02-0a-dsc-vdo`, `1280x2772`):
-  ```text
-  [    0.797020][    T1] mminfra_check_scmi_status: not support mminfra scmi
-  [    0.853619][    T1] [DISP][E]mtk_ddp_comp_init, VDISP_AO get clock fail!
-  [    0.872405][    T1] [DISP][E]mtk_ddp_comp_set_larb OVL_EXDMA0 failed to parse mediatek,larb
-  [    0.979670][  T314] [DISP]mtk_drm_crtc_init_para, 15914, failed to get default timing
-  [    0.979993][  T314] [DISP][mtk_drm_kms_lateinit line:9899]mtk_smi_init_power_off
-  ```
-- **Action:** Re-test display after fixing `tinysys-scmi` (which broke `mminfra` SCMI), and check the `VDISP_AO` clock / `OVL_EXDMA0` LARB / default timing errors if artifacts persist.
-
-### D. Malformed `modules.softdep` Entries (6 Lines, Non-Fatal) (P2)
-- First-stage `init` logged `init: softdep lines in modules.softdep must have at least 4 entries` 6 times.
-- Six lines in `lib/modules/modules.softdep` (in both ramdisks) are missing a space after `pre:` / `post:` (e.g., `softdep mt6991_dcm pre:mtk_dcm.ko`, `softdep mtk_vdisp_v2 post:mediatek-drm`, `softdep mtk_vmm_notifier_mt6991 pre:mtk-scpsys*`), causing Android `modprobe` to ignore them.
-
-### E. Non-Fatal Dynamic SCS Patching Warning (P2)
-- At `0.505s`, right before `vcp_v2` init:
-  ```text
-  WARNING: CPU: 4 PID: 1 at arch/arm64/kernel/pi/patch-scs.c:147 __pi_scs_handle_fde_frame+0x154/0x160
-  Call trace: __pi_scs_handle_fde_frame -> module_finalize -> load_module
-  ```
-- Non-fatal, taints kernel `[W]`; indicates an `.eh_frame` / PAC→SCS patching mismatch in `vcp_v2.ko`.
-
----
-
-## 4. Testing / Debug Note: `mrdump.ko` + Preloader `aee` Auth Trap
-
-When a panic occurs with unmodified `mrdump.ko` loaded:
-1. `mrdump.ko` writes `aee_exp_type = 1` into `RAM_CONSOLE` (`0x88081000`).
-2. On the next warm boot, Preloader sees `RAM_CONSOLE detect abnormal boot aee_exp_type:1` and tries to load the `aee` sub-image (`984320` bytes) from `lk_a`.
-3. `lk_a`'s `aee` sub-image fails signature verification (`[SEC] img auth fail(0x101004)` → `ASSERT FAILED at platform/mt6991/src/core/partition.c:421`) — expected on this test device since it uses a patched/exploited LK — trapping the device in Preloader emergency download mode (`0e8d:2000`) until a cold power cycle, which wipes `pstore`.
-
-**Workaround used to capture these `pstore` logs:** Temporarily stubbing `aee_rr_rec_exp_type`, `mrdump_common_die`, `ipanic`, and `ipanic_die` in `mrdump.ko` allows Linux's normal `vpanic()` to flush `console-ramoops-0` / `dmesg-ramoops-0` and warm-reboot cleanly into Fastboot (`Vol-`) without triggering Preloader's `aee` path. Consider adding a debug config/flag to disable `mrdump` panic trapping on bringup builds (and do not touch `lk_a` or worry about AVB/lock-state warnings).
+Because this test unit intentionally uses an MTK Little Kernel (`lk_a`) exploit, any kernel panic with stock `mrdump.ko` sets `aee_exp_type = 1` in `RAM_CONSOLE`, causing Preloader to drop into emergency download mode (`0e8d:2000`) instead of warm-rebooting with `pstore` intact. During bringup, these logs were captured by temporarily bypassing `mrdump`'s panic handler in a debug `vendor_boot`. Adding a temporary bringup Kconfig/cmdline flag to skip `mrdump` panic capture (or disabling `mrdump` during bringup) will make log capture much faster for testing.
