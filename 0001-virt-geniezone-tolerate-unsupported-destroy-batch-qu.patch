@@ -1,0 +1,80 @@
+From 1698bfc2ca310d59798833ab6a3cd843a64dad20 Mon Sep 17 00:00:00 2001
+From: Yukizaki Miyamura <yukizakimiyamura@gmail.com>
+Date: Tue, 29 Dec 2026 21:23:41 +0700
+Subject: [PATCH] virt: geniezone: tolerate unsupported destroy batch query and
+ unwind probe
+
+Older GenieZone hypervisors return -EINVAL or -EOPNOTSUPP for
+GZVM_CAP_QUERY_DESTROY_BATCH_PAGES. While gzvm_query_hyp_batch_pages()
+already falls back to its default on -EINVAL,
+gzvm_query_destroy_batch_pages() propagated the error, causing
+gzvm_drv_probe() to fail with -22 and leak the registered misc device,
+irqfd workqueue, debugfs, and sysfs entries.
+
+Fall back to GZVM_DRV_DESTROY_PAGING_BATCH_PAGES when
+gzvm_arch_query_destroy_batch_pages() returns -EINVAL or -EOPNOTSUPP,
+and unwind initialized resources on probe failure.
+
+Signed-off-by: Yukizaki Miyamura <yukizakimiyamura@gmail.com>
+---
+ drivers/virt/geniezone/gzvm_main.c | 23 ++++++++++++++++++-----
+ 1 file changed, 18 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/virt/geniezone/gzvm_main.c b/drivers/virt/geniezone/gzvm_main.c
+index 38a2406a1..5be1b2f46 100644
+--- a/drivers/virt/geniezone/gzvm_main.c
++++ b/drivers/virt/geniezone/gzvm_main.c
+@@ -275,6 +275,9 @@ static int gzvm_query_destroy_batch_pages(void)
+ 	ret = gzvm_arch_query_destroy_batch_pages(&cap, NULL);
+ 	if (!ret)
+ 		gzvm_drv.destroy_batch_pages = cap.args[0];
++
++	if (ret == -EINVAL || ret == -EOPNOTSUPP)
++		return 0;
+ 	return ret;
+ }
+ 
+@@ -301,25 +304,35 @@ static int gzvm_drv_probe(struct platform_device *pdev)
+ 
+ 	ret = gzvm_drv_irqfd_init();
+ 	if (ret)
+-		return ret;
++		goto err_misc;
+ 
+ 	ret = gzvm_drv_debug_init();
+ 	if (ret)
+-		return ret;
++		goto err_irqfd;
+ 
+ 	ret = gzvm_drv_sysfs_init();
+ 	if (ret)
+-		return ret;
++		goto err_debug;
+ 
+ 	ret = gzvm_query_hyp_batch_pages();
+ 	if (ret)
+-		return ret;
++		goto err_sysfs;
+ 
+ 	ret = gzvm_query_destroy_batch_pages();
+ 	if (ret)
+-		return ret;
++		goto err_sysfs;
+ 
+ 	return 0;
++
++err_sysfs:
++	gzvm_drv_sysfs_exit();
++err_debug:
++	gzvm_drv_debug_exit();
++err_irqfd:
++	gzvm_drv_irqfd_exit();
++err_misc:
++	misc_deregister(&gzvm_dev);
++	return ret;
+ }
+ 
+ static void gzvm_drv_remove(struct platform_device *pdev)
+-- 
+2.56.1
+
